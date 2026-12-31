@@ -2,9 +2,105 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Stuck &amp; Sonos</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:#f3efe8;color:#2e2a25;font:17px/1.45 "Segoe UI",system-ui,Arial,sans-serif}
+form{width:min(320px,100vw - 48px);padding:24px 0}
+h1{font:400 34px/1.15 Georgia,serif;margin:0 0 28px}
+label{display:block;margin-bottom:6px}
+input,button{box-sizing:border-box;width:100%;height:48px;font:inherit;border-radius:8px}
+input{border:1px solid #8a8278;background:#fff;color:inherit;padding:0 14px}
+button{margin-top:12px;border:0;background:#2e2a25;color:#fff;font-weight:600;cursor:pointer}
+button:disabled{opacity:.6}
+:is(input,button):focus-visible{outline:3px solid #a5743b;outline-offset:2px}
+#meldung{min-height:1.5em;margin:12px 0 0;color:#9c2f16}
+footer{margin-top:28px;font-size:14px;color:#6a6258}
+</style>
 </head>
-<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#f3efe8;color:#2e2a25;font-family:Georgia,serif;text-align:center"><main><h1 style="font-weight:400">Stuck &amp; Sonos</h1><p>Der Rundgang folgt in Kürze.</p></main></body>
+<body>
+<form id="tor" hidden>
+  <h1>Stuck &amp; Sonos</h1>
+  <input type="text" autocomplete="username" value="Stuck &amp; Sonos" hidden>
+  <label for="wort">Passwort</label>
+  <input id="wort" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
+  <button>Öffnen</button>
+  <p id="meldung" role="alert"></p>
+  <footer>Matthias Brezina, 2026</footer>
+</form>
+<noscript>Diese Seite braucht JavaScript.</noscript>
+<script>
+(() => {
+  // Alle Inhalte liegen verschlüsselt auf dem Server. Der Schlüssel entsteht aus dem Passwort und bleibt nur auf diesem Gerät.
+  const SALZ = '5406ac9d768d1e4c94201145f4b06805', RUNDEN = 1000000, MERKEN = 'stuck-sonos-schluessel';
+  const $ = id => document.getElementById(id), form = $('tor');
+  const speicher = (...w) => { try { return w.length ? (w[0] === null ? localStorage.removeItem(MERKEN) : localStorage.setItem(MERKEN, w[0])) : localStorage.getItem(MERKEN); } catch { return null; } };
+  const zeigen = t => { form.hidden = false; $('meldung').textContent = t || ''; form.querySelector('button').disabled = false; if (matchMedia('(pointer:fine)').matches) $('wort').focus(); };
+  if (!window.isSecureContext && location.protocol === 'http:') { location.protocol = 'https:'; return; }
+  if (!window.DecompressionStream || !window.crypto || !crypto.subtle) { zeigen('Dieser Browser ist zu alt für die Seite. Bitte aktualisieren.'); form.querySelector('button').disabled = true; return; }
+
+  const holen = window.fetch.bind(window);
+  const auf = async (schluessel, daten) => {
+    const klar = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: daten.slice(0, 12) }, schluessel, daten.slice(12)));
+    const inhalt = klar.subarray(1);
+    return klar[0] ? new Response(new Blob([inhalt]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : inhalt;
+  };
+  const laden = async (pfad, art) => {
+    const a = await holen(pfad, art);
+    if (!a.ok) throw new Error(pfad + ': ' + a.status);
+    return a.arrayBuffer();
+  };
+  const rein = roh => crypto.subtle.importKey('raw', roh, 'AES-GCM', false, ['decrypt']);
+  const start = laden('start.bin', { cache: 'no-cache' });
+  start.catch(() => {});
+
+  async function oeffnen(roh) {
+    const schluessel = await rein(roh);
+    const daten = await start;
+    let klar;
+    try { klar = await auf(schluessel, daten); } catch { return false; }
+    speicher(btoa(String.fromCharCode(...roh)));
+    const { seite, dateien } = JSON.parse(new TextDecoder().decode(klar));
+    const basis = new URL('.', location.href).href;
+    const eigene = u => { let v; try { v = new URL(u, basis); } catch { return null; } const n = (v.origin + v.pathname); return n.startsWith(basis) ? dateien[n.slice(basis.length)] : null; };
+    const datei = async d => new Blob([await auf(schluessel, await laden(basis + 'd/' + d[0] + '.bin'))], { type: d[1] });
+
+    window.fetch = (was, art) => {
+      const d = eigene(was instanceof Request ? was.url : was);
+      return d ? datei(d).then(b => new Response(b, { headers: { 'content-type': d[1] } })) : holen(was, art);
+    };
+    const alt = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+    Object.defineProperty(HTMLImageElement.prototype, 'src', { ...alt, set(u) {
+      const d = eigene(u);
+      if (!d) return alt.set.call(this, u);
+      datei(d).then(b => {
+        const url = URL.createObjectURL(b), weg = () => URL.revokeObjectURL(url);
+        this.addEventListener('load', weg, { once: true }); this.addEventListener('error', weg, { once: true });
+        alt.set.call(this, url);
+      }, () => this.dispatchEvent(new Event('error')));
+    } });
+    document.open(); document.write(seite); document.close();
+    return true;
+  }
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    form.querySelector('button').disabled = true; $('meldung').textContent = '';
+    try {
+      const wort = await crypto.subtle.importKey('raw', new TextEncoder().encode($('wort').value.trim().normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
+      const salz = Uint8Array.from(SALZ.match(/../g), h => parseInt(h, 16));
+      const roh = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: salz, iterations: RUNDEN }, wort, 256));
+      if (!await oeffnen(roh)) { zeigen('Das Passwort stimmt nicht.'); $('wort').select(); }
+    } catch { zeigen('Beim Laden ist etwas schiefgegangen. Bitte die Seite neu laden.'); }
+  });
+
+  const da = speicher();
+  if (!da) return zeigen();
+  oeffnen(Uint8Array.from(atob(da), z => z.charCodeAt(0))).then(ok => { if (!ok) { speicher(null); zeigen(); } }, () => zeigen('Beim Laden ist etwas schiefgegangen. Bitte die Seite neu laden.'));
+})();
+</script>
+</body>
 </html>

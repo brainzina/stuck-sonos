@@ -35,7 +35,7 @@ footer{margin-top:28px;font-size:14px;color:#6a6258}
 <script>
 (() => {
   // Alle Inhalte liegen verschlüsselt auf dem Server. Der Schlüssel entsteht aus dem Passwort und bleibt nur auf diesem Gerät.
-  const SALZ = '6f1c0b7ae2954d38b1d07c5e93fa2846', RUNDEN = 1000000, MERKEN = 'stuck-sonos-schluessel';
+  const SALZ = '5406ac9d768d1e4c94201145f4b06805', RUNDEN = 1000000, MERKEN = 'stuck-sonos-schluessel';
   const $ = id => document.getElementById(id), form = $('tor');
   const speicher = (...w) => { try { return w.length ? (w[0] === null ? localStorage.removeItem(MERKEN) : localStorage.setItem(MERKEN, w[0])) : localStorage.getItem(MERKEN); } catch { return null; } };
   const zeigen = t => { form.hidden = false; $('meldung').textContent = t || ''; form.querySelector('button').disabled = false; if (matchMedia('(pointer:fine)').matches) $('wort').focus(); };
