@@ -1,2 +1,2 @@
-# stuck-sonos
+# Stuck & Sonos
 Stuck &amp; Sonos Wohnungsplanung
