@@ -61,10 +61,19 @@ footer{margin-top:28px;font-size:14px;color:#6a6258}
     const inhalt = klar.subarray(1);
     return klar[0] ? new Response(new Blob([inhalt]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : inhalt;
   };
+  // GitHub weist einzelne Abrufe ab, wenn viele zugleich kommen. Deshalb höchstens acht auf einmal, und bei Fehlern mehrmals versuchen
+  let frei = 8; const schlange = [];
+  const pause = ms => new Promise(r => setTimeout(r, ms));
   const laden = async (pfad, art) => {
-    const a = await holen(pfad, art);
-    if (!a.ok) throw new Error(pfad + ': ' + a.status);
-    return a.arrayBuffer();
+    if (frei > 0) frei--; else await new Promise(r => schlange.push(r));
+    try {
+      for (let v = 0; ; v++) {
+        let a = null, f = null;
+        try { a = await holen(pfad, art); if (a.ok) return await a.arrayBuffer(); } catch (e) { f = e; }
+        if (v === 5 || a && !a.ok && a.status < 500 && a.status !== 429 && a.status !== 408) throw f || new Error(pfad + ': ' + a.status);
+        await pause(300 * 2 ** v * (.7 + Math.random() * .6));
+      }
+    } finally { const n = schlange.shift(); if (n) n(); else frei++; }
   };
   const rein = roh => crypto.subtle.importKey('raw', roh, 'AES-GCM', false, ['decrypt']);
   const start = laden('start.bin', { cache: 'no-cache' });
